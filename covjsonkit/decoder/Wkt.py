@@ -1,4 +1,5 @@
 import xarray as xr
+import numpy as np
 
 from .decoder import Decoder
 
@@ -78,6 +79,9 @@ class Wkt(Decoder):
         dimensions (time, points) so that all coverages are represented, not
         only the first one.
         """
+        if self.covjson.get("domainType", "").lower() == "multipolygonseries":
+            return self._polygon_series_to_xarray()
+
         all_values = self.get_values()
 
         # Collect per-coverage spatial coordinates and timestamps.
@@ -121,3 +125,29 @@ class Wkt(Decoder):
             ds.attrs[key] = val
 
         return ds
+
+    def _polygon_series_to_xarray(self):
+        coverage = self.coverages[0]
+        axes = coverage["domain"]["axes"]
+        polygons = axes["composite"]["values"]
+        times = axes["t"]["values"]
+        parameter = self.parameters[0]
+        range_data = coverage["ranges"][parameter]
+        values = np.asarray(range_data["values"]).reshape(range_data["shape"])
+
+        dataarray = xr.DataArray(
+            values,
+            dims=["time", "polygon"],
+            coords={"time": times, "polygon": list(range(len(polygons)))},
+            name=parameter,
+        )
+        metadata = self.get_parameter_metadata(parameter)
+        dataarray.attrs["type"] = metadata["type"]
+        dataarray.attrs["units"] = metadata["unit"]["symbol"]
+        dataarray.attrs["long_name"] = metadata["observedProperty"]["id"]
+        dataset = dataarray.to_dataset()
+        dataset = dataset.assign_coords(
+            x=(["polygon", "vertex"], [[point[0] for point in polygon[0]] for polygon in polygons]),
+            y=(["polygon", "vertex"], [[point[1] for point in polygon[0]] for polygon in polygons]),
+        )
+        return dataset

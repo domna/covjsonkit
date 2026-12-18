@@ -41,6 +41,7 @@ features_decoder = {
     "pointseries": covjsonkit.decoder.TimeSeries.TimeSeries,
     "verticalprofile": covjsonkit.decoder.VerticalProfile.VerticalProfile,
     "boundingbox": covjsonkit.decoder.BoundingBox.BoundingBox,
+    "multipolygonseries": covjsonkit.decoder.Wkt.Wkt,
     "shapefile": covjsonkit.decoder.Shapefile.Shapefile,
     "frame": covjsonkit.decoder.Frame.Frame,
     "path": covjsonkit.decoder.Path.Path,

@@ -71,14 +71,20 @@ class Decoder(ABC):
         return self.covjson["type"]
 
     def get_parameters(self):
-        return list(self.covjson["parameters"].keys())
+        parameters = self.covjson.get("parameters")
+        if parameters is None:
+            parameters = self.coverage.coverages[0]["parameters"]
+        return list(parameters.keys())
 
     def get_parameter_metadata(self, parameter):
-        return self.covjson["parameters"][parameter]
+        parameters = self.covjson.get("parameters")
+        if parameters is None:
+            parameters = self.coverage.coverages[0]["parameters"]
+        return parameters[parameter]
 
     def get_referencing(self):
         coordinates = []
-        for coords in self.covjson["referencing"]:
+        for coords in self.covjson.get("referencing", []):
             coordinates.append(coords["coordinates"])
         return [coord for sublist in coordinates for coord in sublist]
 
