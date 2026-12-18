@@ -1,5 +1,5 @@
-import xarray as xr
 import numpy as np
+import xarray as xr
 
 from .decoder import Decoder
 
@@ -43,6 +43,9 @@ class Wkt(Decoder):
         pass
 
     def to_geojson(self):
+        if self.covjson.get("domainType", "").lower() == "multipolygonseries":
+            return self._polygon_series_to_geojson()
+
         features = []
         for coverage in self.covjson["coverages"]:
             coords = coverage["domain"]["axes"]["composite"]["values"]
@@ -71,6 +74,32 @@ class Wkt(Decoder):
 
         geojson = {"type": "FeatureCollection", "features": features}
         return geojson
+
+    def _polygon_series_to_geojson(self):
+        coverage = self.coverages[0]
+        axes = coverage["domain"]["axes"]
+        polygons = axes["composite"]["values"]
+        times = axes["t"]["values"]
+        parameter = self.parameters[0]
+        range_data = coverage["ranges"][parameter]
+        values = np.asarray(range_data["values"]).reshape(range_data["shape"])
+
+        features = []
+        for time_index, datetime in enumerate(times):
+            for polygon_index, polygon in enumerate(polygons):
+                properties = {
+                    parameter: values[time_index, polygon_index].item(),
+                    "datetime": datetime,
+                }
+                features.append(
+                    {
+                        "type": "Feature",
+                        "geometry": {"type": "Polygon", "coordinates": polygon},
+                        "properties": properties,
+                    }
+                )
+
+        return {"type": "FeatureCollection", "features": features}
 
     def to_xarray(self):
         """Convert a MultiPoint CoverageCollection to an xarray Dataset.
@@ -134,11 +163,14 @@ class Wkt(Decoder):
         parameter = self.parameters[0]
         range_data = coverage["ranges"][parameter]
         values = np.asarray(range_data["values"]).reshape(range_data["shape"])
+        polygon_coordinates = np.empty(len(polygons), dtype=object)
+        for index, polygon in enumerate(polygons):
+            polygon_coordinates[index] = polygon
 
         dataarray = xr.DataArray(
             values,
             dims=["time", "polygon"],
-            coords={"time": times, "polygon": list(range(len(polygons)))},
+            coords={"time": times, "polygon": ("polygon", polygon_coordinates)},
             name=parameter,
         )
         metadata = self.get_parameter_metadata(parameter)
